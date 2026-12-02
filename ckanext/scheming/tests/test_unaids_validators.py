@@ -1,5 +1,6 @@
 import pytest
-from ckanapi import LocalCKAN
+from ckanapi import LocalCKAN, ValidationError
+from ckan.tests import factories
 
 
 @pytest.mark.usefixtures(u'clean_db')
@@ -64,3 +65,63 @@ class TestAutofill(object):
         assert dataset['schema'] == u'art_4'
         assert dataset['dataset_type'] == u'different-data-type'
         assert dataset['year'] == u'1984'
+
+
+@pytest.mark.usefixtures(u'clean_db')
+@pytest.mark.usefixtures(u'clean_index')
+class TestUniqueCombination(object):
+    def _create(self, lc, org, type_="unique-combination-a",
+                location="malawi", year="2026", **kwargs):
+        return lc.action.package_create(
+            type=type_, owner_org=org['id'], title="Unique",
+            location=location, year=year, **kwargs
+        )
+
+    def test_rejects_same_type_location_and_year(self):
+        lc = LocalCKAN()
+        org = factories.Organization()
+        self._create(lc, org)
+
+        with pytest.raises(ValidationError) as e:
+            self._create(lc, org)
+        assert 'A package already exists' in str(e.value.error_dict)
+
+    def test_rejects_duplicate_of_private_dataset(self):
+        lc = LocalCKAN()
+        org = factories.Organization()
+        self._create(lc, org, private=True)
+
+        with pytest.raises(ValidationError):
+            self._create(lc, org)
+
+    def test_allows_same_location_and_year_for_different_type(self):
+        lc = LocalCKAN()
+        org = factories.Organization()
+        self._create(lc, org, type_="unique-combination-a")
+
+        dataset = self._create(lc, org, type_="unique-combination-b")
+        assert dataset['type'] == "unique-combination-b"
+
+    def test_allows_different_year(self):
+        lc = LocalCKAN()
+        org = factories.Organization()
+        self._create(lc, org, year="2026")
+
+        dataset = self._create(lc, org, year="2027")
+        assert dataset['year'] == "2027"
+
+    def test_allows_same_combination_in_different_org(self):
+        lc = LocalCKAN()
+        self._create(lc, factories.Organization())
+
+        dataset = self._create(lc, factories.Organization())
+        assert dataset['location'] == "malawi"
+
+    def test_allows_updating_existing_dataset(self):
+        lc = LocalCKAN()
+        org = factories.Organization()
+        dataset = self._create(lc, org)
+
+        dataset['title'] = "Updated"
+        updated = lc.action.package_update(**dataset)
+        assert updated['title'] == "Updated"

@@ -27,6 +27,11 @@ def scheming_shapefile(field, schema):
 
 @scheming_validator
 def unique_combination(field, schema):
+    """
+    Reject a dataset if another dataset of the same dataset type, in the
+    same organisation, has the same values for every field that carries
+    this validator (e.g. geo-location and year).
+    """
     def validator(key, data, errors, context):
         all_unique_comb_field_dicts = list(filter(
             lambda x: 'unique_combination' in x.get('validators', ''),
@@ -36,6 +41,9 @@ def unique_combination(field, schema):
         field_values = [data.get((x,)) for x in field_names]
         zipped_fields = zip(field_names, field_values)
         queries = [u"{}:\"{}\"".format(f[0], f[1]) for f in zipped_fields]
+
+        # Duplicates are only checked within the same dataset type (schema)
+        queries.append(u"dataset_type:\"{}\"".format(schema['dataset_type']))
         query_string = u" AND ".join(queries)
 
         # Ensure uniqueness is only scoped to an organization
@@ -53,7 +61,12 @@ def unique_combination(field, schema):
                 package_id
             )
 
-        results = get_action('package_search')({'user': context.get('user')}, {'q': query_string})
+        # include_private: most datasets are private, and a private
+        # duplicate is still a duplicate.
+        results = get_action('package_search')(
+            {'user': context.get('user')},
+            {'q': query_string, 'include_private': True}
+        )
         if results.get('count'):
             errors[key].append(
                 _('A package already exists for: {}. Please update '
