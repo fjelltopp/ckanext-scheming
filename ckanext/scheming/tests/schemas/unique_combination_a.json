@@ -1,0 +1,31 @@
+{
+    "scheming_version": 1,
+    "dataset_type": "unique-combination-a",
+    "name": "Unique combination a",
+    "about": "",
+    "about_url": "http://github.com/ckan/ckanext-scheming",
+    "dataset_fields": [
+        {
+            "field_name": "title",
+            "label": "Title"
+        },
+        {
+            "field_name": "name",
+            "label": "URL",
+            "validators": "autogenerate auto_create_valid_name not_empty unicode_safe name_validator package_name_validator",
+            "template": "{}-unique-a-{}",
+            "template_args": ["location", "year"],
+            "template_formatters": ["slugify"]
+        },
+        {
+            "field_name": "location",
+            "label": "Location",
+            "validators": "not_empty unique_combination"
+        },
+        {
+            "field_name": "year",
+            "label": "Year",
+            "validators": "not_empty unique_combination"
+        }
+    ]
+}
